@@ -1,0 +1,15 @@
+# userlist_deny=YES: users in this file are refused before a password is asked for.
+root
+bin
+daemon
+adm
+lp
+sync
+shutdown
+halt
+mail
+news
+uucp
+operator
+games
+nobody
