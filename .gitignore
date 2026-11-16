@@ -1,0 +1,9 @@
+# Terraform's working directory: downloaded providers, backend settings
+.terraform/
+
+# State files hold every detail of your infrastructure - never commit them
+*.tfstate
+*.tfstate.*
+
+# Saved plans
+*.tfplan
