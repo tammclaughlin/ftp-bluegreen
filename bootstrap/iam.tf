@@ -145,3 +145,44 @@ resource "aws_iam_role_policy" "scheduler" {
     ]
   })
 }
+
+# --- Let the change profile (claude-rw) hand these roles to AWS services ----
+# claude-rw is a hand-made role (it isn't created here). Registering an ECS
+# task definition or a schedule "passes" a role to a service, and that needs
+# iam:PassRole on that exact role. Kept as its own inline policy so it doesn't
+# touch the permissions other projects have given claude-rw.
+
+variable "rw_role_name" {
+  description = "Hand-made role used for terraform apply in infra/"
+  type        = string
+  default     = "claude-rw"
+}
+
+resource "aws_iam_role_policy" "rw_pass_roles" {
+  name = "${var.project}-pass-roles"
+  role = var.rw_role_name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "PassContainerRolesToEcs"
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = [aws_iam_role.ecs_execution.arn, aws_iam_role.ecs_task.arn, aws_iam_role.sync_task.arn]
+        Condition = {
+          StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" }
+        }
+      },
+      {
+        Sid      = "PassSchedulerRole"
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = aws_iam_role.scheduler.arn
+        Condition = {
+          StringEquals = { "iam:PassedToService" = "scheduler.amazonaws.com" }
+        }
+      },
+    ]
+  })
+}

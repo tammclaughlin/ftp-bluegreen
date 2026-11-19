@@ -35,8 +35,10 @@ resource "aws_service_discovery_service" "colour" {
     }
   }
 
-  # Let ECS decide which containers are healthy enough to be listed.
-  health_check_custom_config {}
+  # No health_check_custom_config block. ECS adds a container's IP when the
+  # task starts and removes it when the task stops. An empty block here is
+  # never stored by AWS, so Terraform would see it as missing on every plan
+  # and try to replace the service (and drop the live containers' IPs).
 }
 
 # --- The weighted records: this is the blue/green switch ------------------
