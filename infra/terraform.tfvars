@@ -2,7 +2,7 @@
 
 colours = {
   green = { image_tag = "v1", desired_count = 2 }
-  blue  = { image_tag = "v1", desired_count = 0 }
+  blue  = { image_tag = "v2", desired_count = 2 }
 }
 
-live_colour = "green"
+live_colour = "blue"
