@@ -21,3 +21,9 @@ variable "sync_bucket" {
   type        = string
   default     = "tammclaughlin-ftplab-sync"
 }
+
+variable "create_github_oidc_provider" {
+  description = "Set to false if this AWS account already trusts GitHub"
+  type        = bool
+  default     = false
+}
