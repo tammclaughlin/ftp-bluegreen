@@ -1,0 +1,55 @@
+# Applies infra/ when it changes on main, then tests the live FTP name.
+# A blue/green switch is a merged change to infra/terraform.tfvars.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**"]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-west-2
+
+# Never run two deploys at once. A second one waits for the first.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.x
+          terraform_wrapper: false
+
+      - name: Log in to AWS (deploy role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform init
+        run: terraform -chdir=infra init -input=false
+
+      - name: Terraform apply
+        run: terraform -chdir=infra apply -auto-approve -input=false
+
+      - name: Wait for both colours to settle
+        run: aws ecs wait services-stable --cluster ftplab --services ftplab-green ftplab-blue
+
+      - name: Smoke test the live name
+        run: scripts/smoke-test.sh

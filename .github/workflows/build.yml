@@ -1,0 +1,48 @@
+# Builds the image and pushes it to ECR when the container changes on main.
+# It does NOT deploy. Deploying is a separate, reviewed change to
+# infra/terraform.tfvars that names the tag this workflow prints.
+name: Build image
+
+on:
+  push:
+    branches: [main]
+    paths: ["container/**"]
+  workflow_dispatch:      # adds a "Run workflow" button, to build by hand
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-west-2
+  ECR_REPOSITORY: ftplab
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Log in to AWS (deploy role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log docker in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push, tagged with the commit ID
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          TAG=${GITHUB_SHA::7}
+          docker build --build-arg VERSION=$TAG -t $REGISTRY/$ECR_REPOSITORY:$TAG container
+          docker push $REGISTRY/$ECR_REPOSITORY:$TAG
+          echo "Pushed image tag \`$TAG\`. To deploy it, set \`image_tag = \"$TAG\"\` for the idle colour in \`infra/terraform.tfvars\`." >> "$GITHUB_STEP_SUMMARY"

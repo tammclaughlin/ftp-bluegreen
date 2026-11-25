@@ -1,0 +1,65 @@
+# Checks every pull request and shows what it would change in AWS.
+# Read-only: nothing here can modify anything.
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  id-token: write       # ask GitHub for the identity token AWS will trust
+  contents: read        # check out the code
+  pull-requests: write  # post the plan as a comment
+
+env:
+  AWS_REGION: eu-west-2
+
+defaults:
+  run:
+    shell: bash         # makes a failure anywhere in a pipeline fail the step
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.x
+          terraform_wrapper: false
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      - name: Check the image builds
+        run: docker build --build-arg VERSION=ci -t ftplab:ci container
+
+      - name: Log in to AWS (read-only plan role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform init
+        run: terraform -chdir=infra init -input=false
+
+      - name: Terraform validate
+        run: terraform -chdir=infra validate
+
+      - name: Terraform plan
+        run: terraform -chdir=infra plan -lock=false -input=false -no-color | tee plan.txt
+
+      - name: Post the plan on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo '### Terraform plan'
+            echo
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } > comment.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md
